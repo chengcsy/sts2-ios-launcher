@@ -216,11 +216,21 @@ def workaround_10(facts: Facts) -> list[str]:
 
 def runtime_and_app(facts: Facts) -> list[str]:
     plist = run(["/usr/libexec/PlistBuddy", "-c", f"Print {SCENE_DELEGATE_KEY}", str(facts.app / "Info.plist")]).strip()
-    classes = run(["otool", "-ov", str(facts.app / "FullGame")])
+    # Inspect only the bounded class-name section; avoid otool's recursive dump.
+    with (facts.app / "FullGame").open("rb") as executable:
+        with mmap.mmap(executable.fileno(), 0, prot=mmap.PROT_READ) as data:
+            class_names = set()
+            for segment in library.segments(data):
+                for section in segment["sections"]:
+                    if section["name"] == "__objc_classname":
+                        start, size = section["offset"], section["size"]
+                        if start > len(data) or size > len(data) - start:
+                            raise library.MonoBuildError("Class-name section exceeds executable.")
+                        class_names.update(data[start : start + size].split(b"\0"))
     return report(
         None if sha256_file(PUBLISH / "libmonosgen-2.0.a") == PINS["libmonosgen_sha256"] else "libmonosgen-2.0.a is not the pinned one",
         None if (facts.app / "FullGame.pck").is_file() else "the app has no main pack",
-        None if plist == SCENE_DELEGATE and f" {SCENE_DELEGATE}\n" in classes else "the app lacks the scene delegate iOS 27 requires",
+        None if plist == SCENE_DELEGATE and SCENE_DELEGATE.encode() in class_names else "the app lacks the scene delegate iOS 27 requires",
     )
 
 
