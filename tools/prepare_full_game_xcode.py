@@ -14,6 +14,7 @@ import struct
 import zlib
 from pathlib import Path
 
+from framework_signing import sign_frameworks
 from xcode_local import configure_project, local_settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -329,6 +330,9 @@ def prepare() -> None:
     text = configure_project(text, settings)
     project.write_text(text)
     info.write_bytes(plistlib.dumps(properties, sort_keys=False))
+    # Exported framework plists are now final. CodeSignOnCopy preserves their identifiers,
+    # including any incorrect identifier inherited from a previously signed bare dylib.
+    sign_frameworks(EXPORT)
     profile = {
         "profile": EXPORT_PROFILE,
         "inputProjectSha256": hashlib.sha256(original_project).hexdigest(),

@@ -22,6 +22,7 @@ sys.path.insert(0, str(HERE.parent))
 import mono_library as library  # noqa: E402
 import patch_fmod_file_thread  # noqa: E402
 import pinvoke_table  # noqa: E402
+from framework_signing import frameworks, signature_problems  # noqa: E402
 from hashing import sha256_file  # noqa: E402
 
 OUT = ROOT / "analysis/full-game-mono"
@@ -376,8 +377,16 @@ def assemblies_present(facts: Facts) -> list[str]:
 
 
 def signature(facts: Facts) -> list[str]:
-    result = subprocess.run(["codesign", "--verify", str(facts.app)], capture_output=True, text=True)
-    return report(None if result.returncode == 0 else f"the app's signature is not valid: {result.stderr.strip()}")
+    problems = []
+    for framework in frameworks(facts.app):
+        try:
+            problems.extend(signature_problems(framework))
+        except (OSError, ValueError, plistlib.InvalidFileException) as error:
+            problems.append(f"{framework}: {error}")
+    result = subprocess.run(
+        ["codesign", "--verify", "--deep", "--strict", str(facts.app)], capture_output=True, text=True,
+    )
+    return problems + report(None if result.returncode == 0 else f"the app's signature is not valid: {result.stderr.strip()}")
 
 
 PACK_TARGETS = ROOT / "tools/ios-dotnet/packs/Microsoft.NET.Runtime.LibraryBuilder.Sdk" / PINS["runtime_version"] / "Sdk/AppleBuild.targets"

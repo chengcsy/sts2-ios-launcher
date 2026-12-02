@@ -31,6 +31,7 @@ import mono_library as library  # noqa: E402
 import pinvoke_table  # noqa: E402
 import scan_no_game_files  # noqa: E402
 from dotnet_environment import dotnet_environment  # noqa: E402
+from framework_signing import sign_frameworks  # noqa: E402
 from hashing import sha256_file  # noqa: E402
 
 LOGS = ROOT / ".work/logs"
@@ -434,6 +435,10 @@ def build_app(unsigned: bool) -> None:
     # for reading crash reports. Every symbol that goes is local, so nothing at run time could look it up.
     run(["xcrun", "strip", "-x", "-no_code_signature_warning", str(framework)], "xcode")
     run(["install_name_tool", "-id", INSTALL_NAME, str(framework)], "xcode")
+    # Replacing/stripping the Mono executable invalidates the export's staging signature.
+    # Sign the complete bundles with their final plists before Xcode embeds/signs them,
+    # and before it signs the enclosing app. Keep Xcode's team/profile/entitlements settings.
+    sign_frameworks(EXPORT)
     # The export's pack, with the settings that mount the game.
     write_main_pack(HOST_EXPORT / "FullGame.pck", EXPORT / "FullGame.pck")
     log = LOGS / f"{LOG_PREFIX}-xcode.log"
